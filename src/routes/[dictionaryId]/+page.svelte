@@ -6,102 +6,17 @@
 
 	let { data }: { data: PageData } = $props();
 
-	// --- Demo seed words (shown when not authenticated) ---
-	const SEED_WORDS: Word[] = [
-		{
-			id: '1',
-			user_id: 'demo',
-			dictionary_id: 'demo-general-english',
-			term: 'Ephemeral',
-			definition: 'Lasting for a very short time; transitory.',
-			example: 'The ephemeral beauty of cherry blossoms makes them all the more precious.',
-			tags: ['adjective', 'time'],
-			repetition_count: 0,
-			ease_factor: 2.5,
-			interval: 0,
-			next_review_at: new Date().toISOString(),
-			last_reviewed: null,
-			created_at: new Date().toISOString()
-		},
-		{
-			id: '2',
-			user_id: 'demo',
-			dictionary_id: 'demo-general-english',
-			term: 'Sonder',
-			definition: 'The realization that each passerby has a life as vivid and complex as your own.',
-			example: 'Standing in a busy train station, she was struck by a deep sense of sonder.',
-			tags: ['noun', 'philosophy'],
-			repetition_count: 0,
-			ease_factor: 2.5,
-			interval: 0,
-			next_review_at: new Date().toISOString(),
-			last_reviewed: null,
-			created_at: new Date().toISOString()
-		},
-		{
-			id: '3',
-			user_id: 'demo',
-			dictionary_id: 'demo-general-english',
-			term: 'Petrichor',
-			definition: 'The pleasant, earthy smell produced when rain falls on dry soil.',
-			example: 'After weeks of drought, the petrichor was overwhelming and welcome.',
-			tags: ['noun', 'nature'],
-			repetition_count: 0,
-			ease_factor: 2.5,
-			interval: 0,
-			next_review_at: new Date().toISOString(),
-			last_reviewed: null,
-			created_at: new Date().toISOString()
-		},
-		{
-			id: '4',
-			user_id: 'demo',
-			dictionary_id: 'demo-general-english',
-			term: 'Laconic',
-			definition: 'Using very few words; brief and concise.',
-			example: 'His laconic reply — "No." — ended the debate.',
-			tags: ['adjective', 'language'],
-			repetition_count: 0,
-			ease_factor: 2.5,
-			interval: 0,
-			next_review_at: new Date().toISOString(),
-			last_reviewed: null,
-			created_at: new Date().toISOString()
-		},
-		{
-			id: '5',
-			user_id: 'demo',
-			dictionary_id: 'demo-general-english',
-			term: 'Serendipity',
-			definition: 'The occurrence of events by chance in a happy or beneficial way.',
-			example: 'Finding that rare book at a garage sale was pure serendipity.',
-			tags: ['noun'],
-			repetition_count: 0,
-			ease_factor: 2.5,
-			interval: 0,
-			next_review_at: new Date().toISOString(),
-			last_reviewed: null,
-			created_at: new Date().toISOString()
-		}
-	];
-
-	// --- State ---
-	let words = $state<Word[]>(SEED_WORDS);
+	let words = $state<Word[]>([]);
 	let query = $state('');
 
-	const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-	const isDemo = $derived(!UUID_RE.test(data.collection.id));
-
-	// Load real words from Supabase when authenticated
 	$effect(() => {
-		if (isDemo) return;
 		supabase
 			.from('words')
 			.select('*')
 			.eq('dictionary_id', data.collection.id)
 			.order('created_at', { ascending: false })
 			.then(({ data: w }) => {
-				if (w && w.length > 0) words = w;
+				if (w) words = w;
 			});
 	});
 
@@ -130,8 +45,6 @@
 		const original = [...words];
 		words = words.filter((w) => w.id !== id);
 
-		if (isDemo) return;
-
 		const { error } = await supabase.from('words').delete().eq('id', id);
 
 		if (error) {
@@ -150,13 +63,16 @@
 	async function addWord() {
 		if (!newWord.term || !newWord.definition) return;
 
+		const { data: { user } } = await supabase.auth.getUser();
+		if (!user) return;
+
 		const wordToInsert = {
+			user_id: user.id,
+			dictionary_id: data.collection.id,
 			term: newWord.term.trim(),
 			definition: newWord.definition.trim(),
 			example: newWord.example.trim() || null,
 			tags: newWord.tags,
-			user_id: 'demo',
-			dictionary_id: data.collection.id,
 			repetition_count: 0,
 			ease_factor: 2.5,
 			interval: 0,
@@ -175,8 +91,6 @@
 		showAddModal = false;
 		newWord = { term: '', definition: '', example: '', tags: [] };
 		tagInput = '';
-
-		if (isDemo) return;
 
 		const { data: saved, error } = await supabase
 			.from('words')
@@ -270,16 +184,14 @@
 	</p>
 
 	<!-- Word list -->
-	{#if filtered.length === 0}
+	{#if words.length === 0}
 		<div class="rounded-lg border border-slate-700 bg-slate-800 px-6 py-12 text-center">
-			{#if query}
-				<p class="text-slate-400">
-					No words match <span class="text-slate-200">"{query}"</span>.
-				</p>
-			{:else}
-				<p class="mb-1 text-slate-300">No words yet.</p>
-				<p class="text-sm text-slate-500">Add your first word to this collection.</p>
-			{/if}
+			<p class="mb-1 text-slate-300">No words yet.</p>
+			<p class="text-sm text-slate-500">Add your first word to this collection.</p>
+		</div>
+	{:else if filtered.length === 0}
+		<div class="rounded-lg border border-slate-700 bg-slate-800 px-6 py-12 text-center">
+			<p class="text-slate-400">No words match <span class="text-slate-200">"{query}"</span>.</p>
 		</div>
 	{:else}
 		<ul class="space-y-3">
@@ -351,10 +263,7 @@
 
 			<div class="space-y-4">
 				<div>
-					<label
-						for="term"
-						class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
-					>
+					<label for="term" class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
 						Word / Term
 					</label>
 					<input
@@ -369,10 +278,7 @@
 				</div>
 
 				<div>
-					<label
-						for="definition"
-						class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
-					>
+					<label for="definition" class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
 						Definition
 					</label>
 					<textarea
@@ -387,10 +293,7 @@
 				</div>
 
 				<div>
-					<label
-						for="example"
-						class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
-					>
+					<label for="example" class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
 						Example Sentence (optional)
 					</label>
 					<input
@@ -405,10 +308,7 @@
 				</div>
 
 				<div>
-					<label
-						for="tags"
-						class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
-					>
+					<label for="tags" class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
 						Tags
 					</label>
 					<div class="mb-2 flex flex-wrap gap-2">

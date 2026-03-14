@@ -3,29 +3,15 @@
 	import { supabase, slugify } from '$lib/supabase';
 	import type { Collection } from '$lib/supabase';
 
-	// --- Demo seed data ---
-	const SEED_COLLECTIONS: Collection[] = [
-		{
-			id: 'demo-1',
-			user_id: 'demo',
-			name: 'General English',
-			slug: 'general-english',
-			description: 'Everyday vocabulary and interesting words',
-			icon: '📖',
-			created_at: new Date().toISOString()
-		}
-	];
+	let collections = $state<Collection[]>([]);
 
-	let collections = $state<Collection[]>(SEED_COLLECTIONS);
-
-	// Load from Supabase (no-op in demo mode without auth)
 	$effect(() => {
 		supabase
 			.from('dictionaries')
 			.select('*')
 			.order('created_at')
 			.then(({ data }) => {
-				if (data && data.length > 0) collections = data;
+				if (data) collections = data;
 			});
 	});
 
@@ -44,10 +30,17 @@
 		if (!form.name.trim()) return;
 		saving = true;
 
+		const { data: { user } } = await supabase.auth.getUser();
+		if (!user) {
+			saving = false;
+			return;
+		}
+
 		const slug = slugify(form.name);
-		const newCollection: Collection = {
-			id: crypto.randomUUID(),
-			user_id: 'demo',
+		const tempId = crypto.randomUUID();
+		const optimistic: Collection = {
+			id: tempId,
+			user_id: user.id,
 			name: form.name.trim(),
 			slug,
 			description: form.description.trim() || null,
@@ -55,24 +48,22 @@
 			created_at: new Date().toISOString()
 		};
 
-		// Optimistic update
-		collections = [...collections, newCollection];
+		collections = [...collections, optimistic];
 		showModal = false;
 		resetForm();
 		saving = false;
 
 		const { data, error } = await supabase
 			.from('dictionaries')
-			.insert([{ ...newCollection, id: undefined }])
+			.insert([{ user_id: user.id, name: optimistic.name, slug, description: optimistic.description, icon: optimistic.icon }])
 			.select()
 			.single();
 
 		if (error) {
 			console.error('Failed to save collection:', error);
-			// Rollback
-			collections = collections.filter((c) => c.id !== newCollection.id);
+			collections = collections.filter((c) => c.id !== tempId);
 		} else if (data) {
-			collections = collections.map((c) => (c.id === newCollection.id ? data : c));
+			collections = collections.map((c) => (c.id === tempId ? data : c));
 		}
 	}
 </script>
@@ -111,7 +102,7 @@
 					<a
 						href="/{col.slug}"
 						class="group flex h-full flex-col rounded-xl border border-slate-700 bg-slate-800 p-5
-						       transition-colors hover:border-indigo-500/60 hover:bg-slate-750"
+						       transition-colors hover:border-indigo-500/60"
 					>
 						<div class="mb-3 flex items-start justify-between">
 							<span class="text-3xl">{col.icon}</span>
@@ -140,10 +131,7 @@
 			<div class="mb-6 flex items-center justify-between">
 				<h2 class="text-xl font-semibold text-slate-100">New Collection</h2>
 				<button
-					onclick={() => {
-						showModal = false;
-						resetForm();
-					}}
+					onclick={() => { showModal = false; resetForm(); }}
 					class="text-slate-400 transition-colors hover:text-white"
 				>
 					<X class="h-5 w-5" />
@@ -152,10 +140,7 @@
 
 			<div class="space-y-4">
 				<div>
-					<label
-						for="col-name"
-						class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
-					>
+					<label for="col-name" class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
 						Name
 					</label>
 					<input
@@ -170,10 +155,7 @@
 				</div>
 
 				<div>
-					<label
-						for="col-desc"
-						class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400"
-					>
+					<label for="col-desc" class="mb-1.5 block text-xs font-medium uppercase tracking-wider text-slate-400">
 						Description (optional)
 					</label>
 					<input
@@ -206,10 +188,7 @@
 
 			<div class="mt-8 flex gap-3">
 				<button
-					onclick={() => {
-						showModal = false;
-						resetForm();
-					}}
+					onclick={() => { showModal = false; resetForm(); }}
 					class="flex-1 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-medium
 					       text-slate-300 transition-colors hover:bg-slate-800"
 				>
