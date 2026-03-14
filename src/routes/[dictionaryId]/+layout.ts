@@ -7,7 +7,7 @@ export const load: LayoutLoad = async ({ params }) => {
 		.from('dictionaries')
 		.select('*')
 		.eq('slug', params.dictionaryId)
-		.single();
+		.maybeSingle();
 
 	// Fall back to a demo collection when not authenticated
 	const collection: Collection = data ?? {
