@@ -89,8 +89,12 @@
 	let words = $state<Word[]>(SEED_WORDS);
 	let query = $state('');
 
+	const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+	const isDemo = $derived(!UUID_RE.test(data.collection.id));
+
 	// Load real words from Supabase when authenticated
 	$effect(() => {
+		if (isDemo) return;
 		supabase
 			.from('words')
 			.select('*')
@@ -125,6 +129,8 @@
 
 		const original = [...words];
 		words = words.filter((w) => w.id !== id);
+
+		if (isDemo) return;
 
 		const { error } = await supabase.from('words').delete().eq('id', id);
 
@@ -169,6 +175,8 @@
 		showAddModal = false;
 		newWord = { term: '', definition: '', example: '', tags: [] };
 		tagInput = '';
+
+		if (isDemo) return;
 
 		const { data: saved, error } = await supabase
 			.from('words')
